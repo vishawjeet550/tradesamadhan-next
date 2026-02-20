@@ -1,0 +1,520 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum BrokerType {
+  KITE
+  ZERODHA
+  DHAN
+  UPSTOX
+  ANGEL_ONE
+  FYERS
+  ALICE_BLUE
+}
+
+enum BrokerConnectionStatus {
+  INITIATED
+  CONNECTED
+  DISCONNECTED
+  FAILED
+  EXPIRED
+}
+
+enum StrategyStatus {
+  DRAFT
+  ACTIVE
+  RUNNING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum RunType {
+  HISTORIC
+  LIVE
+  PAPER
+}
+
+enum OrderType {
+  PAPER
+  LIVE
+}
+
+enum BacktestStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PRO
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  CANCELLED
+  EXPIRED
+  PENDING
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+  BROKER
+  TRADE
+  SYSTEM
+}
+
+// ============================================
+// USER & AUTH MODELS
+// ============================================
+
+model User {
+  id              Int        @id @default(autoincrement())
+  email           String     @unique @db.VarChar(255)
+  hashedPassword  String     @db.VarChar(128)
+  googleId        String?    @unique @db.VarChar(255)
+  firstName       String     @db.VarChar(100)
+  lastName        String     @db.VarChar(100)
+  countryCode     String     @default("+91") @db.VarChar(10)
+  mobile          String?    @db.VarChar(20)
+  
+  status          UserStatus @default(PENDING_VERIFICATION)
+  role            UserRole   @default(USER)
+  isVerified      Boolean    @default(false)
+  isActive        Boolean    @default(true)
+  isSuperuser     Boolean    @default(false)
+  isWhatsappEnabled Boolean  @default(false)
+  
+  emailVerifiedAt   DateTime?
+  mobileVerifiedAt  DateTime?
+  lastLogin         DateTime?
+  
+  preferences     Json?      @default("{}")
+  profileData     Json?      @default("{}")
+  
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  // Relations
+  brokerConnections   BrokerConnection[]
+  strategies          Strategy[]
+  indicators          Indicator[]
+  backtestExecutions  BacktestExecution[]
+  subscriptions       UserSubscription[]
+  payments            Payment[]
+  notifications       Notification[]
+  supportTickets      SupportTicket[]
+  algoxConversations  AlgoxConversation[]
+  emailOtps           EmailOtp[]
+  contactSubmissions  ContactSubmission[]
+
+  @@map("users")
+}
+
+model EmailOtp {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  email     String   @db.VarChar(255)
+  otp       String   @db.VarChar(6)
+  purpose   String   @default("verification") @db.VarChar(50)
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_otps")
+}
+
+// ============================================
+// BROKER MODELS
+// ============================================
+
+model BrokerConnection {
+  id              Int                    @id @default(autoincrement())
+  userId          Int
+  broker          BrokerType
+  status          BrokerConnectionStatus @default(INITIATED)
+  
+  accessToken     String?                @db.Text
+  refreshToken    String?                @db.Text
+  publicToken     String?                @db.Text
+  enctoken        String?                @db.Text
+  apiKey          String?                @db.VarChar(255)
+  
+  expiresAt       DateTime?
+  connectedAt     DateTime?
+  disconnectedAt  DateTime?
+  
+  metadata        Json?                  @default("{}")
+  
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, broker])
+  @@map("broker_connections")
+}
+
+// ============================================
+// STRATEGY MODELS
+// ============================================
+
+model Strategy {
+  id                  Int            @id @default(autoincrement())
+  userId              Int
+  displayName         String         @db.VarChar(255)
+  folderName          String?        @db.VarChar(255)
+  folderId            Int?
+  
+  tradeConfig         Json           @default("{}")
+  runType             RunType        @default(HISTORIC)
+  orderType           OrderType      @default(PAPER)
+  status              StrategyStatus @default(DRAFT)
+  
+  granularity         String         @default("minute") @db.VarChar(50)
+  startDate           DateTime?
+  endDate             DateTime?
+  
+  isAdminStrategy     Boolean        @default(false)
+  isIndividualDeployedRun Boolean    @default(false)
+  isAuthorRunHaveParallelCases Boolean @default(false)
+  
+  summary             Json?          @default("{}")
+  
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backtestExecutions  BacktestExecution[]
+
+  @@map("strategies")
+}
+
+model Indicator {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  name        String   @db.VarChar(100)
+  type        String   @db.VarChar(100)
+  displayName String?  @db.VarChar(255)
+  description String?  @db.Text
+  config      Json     @default("{}")
+  isFavorite  Boolean  @default(false)
+  isDefault   Boolean  @default(false)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@map("indicators")
+}
+
+// ============================================
+// BACKTEST MODELS
+// ============================================
+
+model BacktestExecution {
+  id              Int           @id @default(autoincrement())
+  strategyId      Int
+  userId          Int
+  
+  status          BacktestStatus @default(PENDING)
+  
+  startDate       DateTime?
+  endDate         DateTime?
+  granularity     String        @default("minute") @db.VarChar(50)
+  initialCapital  Decimal       @default(100000) @db.Decimal(15, 2)
+  
+  totalProfit     Decimal?      @db.Decimal(15, 2)
+  totalTrades     Int?
+  winningTrades   Int?
+  losingTrades    Int?
+  winRate         Decimal?      @db.Decimal(5, 2)
+  avgProfit       Decimal?      @db.Decimal(15, 2)
+  avgLoss         Decimal?      @db.Decimal(15, 2)
+  maxProfit       Decimal?      @db.Decimal(15, 2)
+  maxLoss         Decimal?      @db.Decimal(15, 2)
+  maxDrawdown     Decimal?      @db.Decimal(5, 2)
+  longestWinStreak  Int?
+  longestLossStreak Int?
+  
+  equityCurve       Json?       @default("[]")
+  analyticsByWeekday Json?      @default("{}")
+  analyticsByMonth   Json?      @default("{}")
+  analyticsByYear    Json?      @default("{}")
+  
+  errorMessage    String?       @db.Text
+  completedAt     DateTime?
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades   BacktestTrade[]
+
+  @@map("backtest_executions")
+}
+
+model BacktestTrade {
+  id                  Int      @id @default(autoincrement())
+  backtestExecutionId Int
+  
+  instrument          String   @db.VarChar(100)
+  instrumentToken     String?  @db.VarChar(100)
+  side                String   @db.VarChar(10)
+  quantity            Int
+  
+  entryTime           DateTime
+  entryPrice          Decimal  @db.Decimal(15, 4)
+  exitTime            DateTime?
+  exitPrice           Decimal? @db.Decimal(15, 4)
+  
+  profitLoss          Decimal? @db.Decimal(15, 2)
+  profitLossPercent   Decimal? @db.Decimal(8, 4)
+  
+  entrySignalData     Json?    @default("{}")
+  exitSignalData      Json?    @default("{}")
+  
+  createdAt           DateTime @default(now())
+
+  backtestExecution BacktestExecution @relation(fields: [backtestExecutionId], references: [id], onDelete: Cascade)
+
+  @@map("backtest_trades")
+}
+
+// ============================================
+// SUBSCRIPTION MODELS
+// ============================================
+
+model SubscriptionPlan {
+  id                    Int              @id @default(autoincrement())
+  name                  String           @db.VarChar(100)
+  tier                  SubscriptionTier @default(FREE)
+  priceMonthly          Decimal          @db.Decimal(10, 2)
+  priceYearly           Decimal          @db.Decimal(10, 2)
+  description           String?          @db.Text
+  
+  backtestingCredits    Int              @default(0)
+  paperTradingEnabled   Boolean          @default(false)
+  liveStrategiesLimit   Int              @default(0)
+  learningModuleAccess  Boolean          @default(false)
+  videoContentAccess    Boolean          @default(false)
+  freeSessionsPerMonth  Int              @default(0)
+  prioritySupport       Boolean          @default(false)
+  
+  razorpayPlanIdMonthly String?          @db.VarChar(255)
+  razorpayPlanIdYearly  String?          @db.VarChar(255)
+  
+  isActive              Boolean          @default(true)
+  
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  subscriptions UserSubscription[]
+
+  @@map("subscription_plans")
+}
+
+model UserSubscription {
+  id                     Int                @id @default(autoincrement())
+  userId                 Int
+  planId                 Int
+  
+  status                 SubscriptionStatus @default(PENDING)
+  billingCycle           String             @default("monthly") @db.VarChar(20)
+  
+  startDate              DateTime?
+  endDate                DateTime?
+  cancelledAt            DateTime?
+  
+  razorpaySubscriptionId String?            @db.VarChar(255)
+  razorpayCustomerId     String?            @db.VarChar(255)
+  
+  backtestCreditsUsed    Int                @default(0)
+  liveStrategiesUsed     Int                @default(0)
+  freeSessionsUsed       Int                @default(0)
+  
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  @@map("user_subscriptions")
+}
+
+model Payment {
+  id                   Int           @id @default(autoincrement())
+  userId               Int
+  
+  amount               Decimal       @db.Decimal(10, 2)
+  currency             String        @default("INR") @db.VarChar(10)
+  status               PaymentStatus @default(PENDING)
+  
+  razorpayOrderId      String?       @db.VarChar(255)
+  razorpayPaymentId    String?       @db.VarChar(255)
+  razorpaySignature    String?       @db.VarChar(255)
+  
+  description          String?       @db.Text
+  metadata             Json?         @default("{}")
+  
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// ============================================
+// ALGOX AI MODELS
+// ============================================
+
+model AlgoxConversation {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String   @default("New Conversation") @db.VarChar(255)
+  isDeleted Boolean  @default(false)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AlgoxMessage[]
+
+  @@map("algox_conversations")
+}
+
+model AlgoxMessage {
+  id             Int      @id @default(autoincrement())
+  conversationId Int
+  role           String   @db.VarChar(20)
+  content        String   @db.Text
+  tokensUsed     Int?
+  model          String?  @db.VarChar(100)
+  
+  createdAt      DateTime @default(now())
+
+  conversation AlgoxConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("algox_messages")
+}
+
+// ============================================
+// NOTIFICATION MODELS
+// ============================================
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType @default(INFO)
+  title     String           @db.VarChar(255)
+  message   String           @db.Text
+  isRead    Boolean          @default(false)
+  metadata  Json?            @default("{}")
+  
+  createdAt DateTime         @default(now())
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// ============================================
+// SUPPORT MODELS
+// ============================================
+
+model SupportTicket {
+  id            Int            @id @default(autoincrement())
+  userId        Int
+  ticketNumber  String         @unique @db.VarChar(50)
+  subject       String         @db.VarChar(255)
+  category      String         @db.VarChar(100)
+  message       String         @db.Text
+  priority      TicketPriority @default(MEDIUM)
+  status        TicketStatus   @default(OPEN)
+  
+  adminResponse String?        @db.Text
+  resolvedAt    DateTime?
+  
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("support_tickets")
+}
+
+model ContactSubmission {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  name      String   @db.VarChar(100)
+  email     String   @db.VarChar(255)
+  phone     String?  @db.VarChar(20)
+  subject   String   @db.VarChar(255)
+  message   String   @db.Text
+  
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("contact_submissions")
+}
