@@ -853,7 +853,70 @@ export class BacktestEngine {
       longestLossStreak,
       equityCurve,
       trades,
+      analyticsByWeekday: this.calculateWeekdayAnalytics(trades),
+      analyticsByMonth: this.calculateMonthAnalytics(trades),
+      analyticsByYear: this.calculateYearAnalytics(trades),
     };
+  }
+
+  private calculateWeekdayAnalytics(trades: Trade[]): Record<string, WeekdayStats> {
+    const weekdayStats: Record<string, WeekdayStats> = {};
+    const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    for (const trade of trades) {
+      if (!trade.exitTime) continue;
+      
+      const exitDate = new Date(trade.exitTime);
+      const weekday = weekdays[exitDate.getDay()];
+      
+      if (!weekdayStats[weekday]) {
+        weekdayStats[weekday] = { profit: 0, trades: 0 };
+      }
+      
+      weekdayStats[weekday].profit += trade.profitLoss || 0;
+      weekdayStats[weekday].trades += 1;
+    }
+
+    return weekdayStats;
+  }
+
+  private calculateMonthAnalytics(trades: Trade[]): Record<string, number> {
+    const monthStats: Record<string, number> = {};
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    for (const trade of trades) {
+      if (!trade.exitTime) continue;
+      
+      const exitDate = new Date(trade.exitTime);
+      const month = months[exitDate.getMonth()];
+      
+      if (!monthStats[month]) {
+        monthStats[month] = 0;
+      }
+      
+      monthStats[month] += trade.profitLoss || 0;
+    }
+
+    return monthStats;
+  }
+
+  private calculateYearAnalytics(trades: Trade[]): Record<string, number> {
+    const yearStats: Record<string, number> = {};
+
+    for (const trade of trades) {
+      if (!trade.exitTime) continue;
+      
+      const exitDate = new Date(trade.exitTime);
+      const year = exitDate.getFullYear().toString();
+      
+      if (!yearStats[year]) {
+        yearStats[year] = 0;
+      }
+      
+      yearStats[year] += trade.profitLoss || 0;
+    }
+
+    return yearStats;
   }
 
   private createEmptyResult(): BacktestResult {
@@ -872,6 +935,9 @@ export class BacktestEngine {
       longestLossStreak: 0,
       equityCurve: [],
       trades: [],
+      analyticsByWeekday: {},
+      analyticsByMonth: {},
+      analyticsByYear: {},
     };
   }
 }

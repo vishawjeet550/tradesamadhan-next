@@ -98,6 +98,13 @@ export class BacktestService {
       completed_at: execution.completedAt,
       created_at: execution.createdAt,
       updated_at: execution.updatedAt,
+      // Analytics fields (both camelCase and snake_case)
+      analyticsByWeekday: execution.analyticsByWeekday || {},
+      analytics_by_weekday: execution.analyticsByWeekday || {},
+      analyticsByMonth: execution.analyticsByMonth || {},
+      analytics_by_month: execution.analyticsByMonth || {},
+      analyticsByYear: execution.analyticsByYear || {},
+      analytics_by_year: execution.analyticsByYear || {},
       // Strategy info for list views
       strategy_name: strategyName,
       instrument_groups: instrumentGroups,
@@ -284,6 +291,9 @@ export class BacktestService {
             longestWinStreak: result.longestWinStreak,
             longestLossStreak: result.longestLossStreak,
             equityCurve: result.equityCurve.slice(-500),
+            analyticsByWeekday: result.analyticsByWeekday as any,
+            analyticsByMonth: result.analyticsByMonth as any,
+            analyticsByYear: result.analyticsByYear as any,
             completedAt: new Date(),
           },
         });
